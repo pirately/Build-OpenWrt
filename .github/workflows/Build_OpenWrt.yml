@@ -294,7 +294,53 @@ jobs:
         path: |
           openwrt/staging_dir/host
           openwrt/staging_dir/toolchain-*
-        key: toolchain-${{ env.RUNNER_OS_VERSION }}-${{ runner.arch }}-${{ env.WRT_VER }}-${{ env.WRT_TARGET }}-${{ env.BUILD_FINGERPRINT }}
+          openwrt/build_dir/host
+          openwrt/build_dir/toolchain-*
+        key: toolchain-full-${{ env.RUNNER_OS_VERSION }}-${{ runner.arch }}-${{ env.WRT_VER }}-${{ env.WRT_TARGET }}-${{ env.BUILD_FINGERPRINT }}
+
+    - name: Toolchain Cache Diagnostics
+      if: env.ENABLE_TOOLCHAIN_CACHE == 'true'
+      continue-on-error: true
+      env:
+        TOOLCHAIN_CACHE_HIT: ${{ steps.toolchain_cache.outputs.cache-hit }}
+      run: |
+        cd openwrt
+
+        echo "===== Toolchain cache status ====="
+        echo "Cache hit: ${TOOLCHAIN_CACHE_HIT:-false}"
+        echo "Fingerprint: $BUILD_FINGERPRINT"
+
+        echo "===== Restored directory sizes ====="
+
+        for dir in staging_dir/host \
+                   staging_dir/toolchain-* \
+                   build_dir/host \
+                   build_dir/toolchain-*; do
+          if [[ -d "$dir" ]]; then
+            du -sh "$dir"
+
+            COUNT=$(find "$dir" -type f \
+              \( -name '.built*' \
+              -o -name '.prepared*' \
+              -o -name '.configured*' \
+              -o -name '.installed*' \) |
+              wc -l)
+
+            echo "Build markers: $COUNT"
+          fi
+        done
+
+        echo "===== Staging stamp files ====="
+
+        for dir in staging_dir/host/stamp \
+                   staging_dir/toolchain-*/stamp; do
+          if [[ -d "$dir" ]]; then
+            ls -lah "$dir"
+          fi
+        done
+
+        echo "===== Disk space ====="
+        df -h .
 
     - name: Download Packages
       run: |
@@ -339,6 +385,41 @@ jobs:
 
         echo "status=success" >> $GITHUB_OUTPUT
 
+    - name: Build Time Statistics
+      if: always()
+      continue-on-error: true
+      run: |
+        cd openwrt
+
+        {
+          echo ""
+          echo "## Build Time Statistics"
+
+          for phase in tools toolchain target packages; do
+            LOG="build-${phase}.log"
+
+            [[ -f "$LOG" ]] || continue
+
+            echo ""
+            echo "### Top 15: $phase"
+            echo ""
+            echo '| Seconds | Build target |'
+            echo '| ---: | --- |'
+
+            awk -F '#' \
+              '/^time: / && NF >= 4 {
+                name = $1
+                sub(/^time: /, "", name)
+                printf "%.2f\t%s\n", $NF, name
+              }' "$LOG" |
+              sort -gr |
+              sed -n '1,15p' |
+              awk -F '\t' \
+                '{printf "| %s | %s |\n", $1, $2}'
+          done
+
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+
     - name: Cache Statistics
       if: always() && env.ENABLE_CCACHE == 'true'
       run: |
@@ -379,6 +460,8 @@ jobs:
         path: |
           openwrt/staging_dir/host
           openwrt/staging_dir/toolchain-*
+          openwrt/build_dir/host
+          openwrt/build_dir/toolchain-*
         key: ${{ steps.toolchain_cache.outputs.cache-primary-key }}
 
     - name: Cleanup old build caches
@@ -417,7 +500,7 @@ jobs:
 
         cleanup_cache "go-${RUNNER_ARCH}-${WRT_VER}-${WRT_TARGET}-" 1
 
-        cleanup_cache "toolchain-${RUNNER_OS_VERSION}-${RUNNER_ARCH}-${WRT_VER}-${WRT_TARGET}-" 2
+        cleanup_cache "toolchain-full-${RUNNER_OS_VERSION}-${RUNNER_ARCH}-${WRT_VER}-${WRT_TARGET}-" 1
 
     - name: Machine Information
       if: always()
