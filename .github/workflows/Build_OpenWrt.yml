@@ -395,7 +395,7 @@ jobs:
           echo ""
           echo "## Build Time Statistics"
 
-          for phase in tools toolchain target packages; do
+          for phase in tools toolchain target packages firmware; do
             LOG="build-${phase}.log"
 
             [[ -f "$LOG" ]] || continue
@@ -403,22 +403,50 @@ jobs:
             echo ""
             echo "### Top 15: $phase"
             echo ""
-            echo '| Seconds | Build target |'
-            echo '| ---: | --- |'
 
-            awk -F '#' \
-              '/^time: / && NF >= 4 {
-                name = $1
-                sub(/^time: /, "", name)
-                printf "%.2f\t%s\n", $NF, name
-              }' "$LOG" |
-              sort -gr |
-              sed -n '1,15p' |
-              awk -F '\t' \
-                '{printf "| %s | %s |\n", $1, $2}'
+            # 提取编译耗时记录
+            RESULT=$(
+              sed -E 's/\x1B\[[0-9;]*[mK]//g' "$LOG" |
+              awk -F '#' '
+                /time:[[:space:]]/ && NF >= 4 {
+                  name = $1
+                  sub(/^.*time:[[:space:]]*/, "", name)
+
+                  elapsed = $NF
+                  gsub(/[[:space:]]/, "", elapsed)
+
+                  if (elapsed ~ /^[0-9]+(\.[0-9]+)?$/) {
+                    printf "%.2f\t%s\n", elapsed, name
+                  }
+                }
+              ' |
+              sort -k1,1nr |
+              head -n 15
+            )
+
+            if [[ -n "$RESULT" ]]; then
+              echo '| Seconds | Build target |'
+              echo '| ---: | --- |'
+
+              printf '%s\n' "$RESULT" |
+                awk -F '\t' \
+                  '{printf "| %s | %s |\n", $1, $2}'
+            else
+              echo "No package timing records found."
+            fi
+
           done
 
         } | tee -a "$GITHUB_STEP_SUMMARY"
+
+        echo "===== Timing log diagnostics ====="
+
+        for LOG in build-*.log; do
+          [[ -f "$LOG" ]] || continue
+
+          echo "===== $LOG ====="
+          grep -m 10 'time:' "$LOG" || true
+        done
 
     - name: Cache Statistics
       if: always() && env.ENABLE_CCACHE == 'true'
