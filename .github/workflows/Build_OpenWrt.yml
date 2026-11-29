@@ -304,43 +304,17 @@ jobs:
       env:
         TOOLCHAIN_CACHE_HIT: ${{ steps.toolchain_cache.outputs.cache-hit }}
       run: |
-        cd openwrt
-
-        echo "===== Toolchain cache status ====="
         echo "Cache hit: ${TOOLCHAIN_CACHE_HIT:-false}"
         echo "Fingerprint: $BUILD_FINGERPRINT"
 
-        echo "===== Restored directory sizes ====="
-
-        for dir in staging_dir/host \
-                   staging_dir/toolchain-* \
-                   build_dir/host \
-                   build_dir/toolchain-*; do
-          if [[ -d "$dir" ]]; then
-            du -sh "$dir"
-
-            COUNT=$(find "$dir" -type f \
-              \( -name '.built*' \
-              -o -name '.prepared*' \
-              -o -name '.configured*' \
-              -o -name '.installed*' \) |
-              wc -l)
-
-            echo "Build markers: $COUNT"
-          fi
-        done
-
-        echo "===== Staging stamp files ====="
-
-        for dir in staging_dir/host/stamp \
-                   staging_dir/toolchain-*/stamp; do
-          if [[ -d "$dir" ]]; then
-            ls -lah "$dir"
-          fi
-        done
-
-        echo "===== Disk space ====="
-        df -h .
+        if [[ "$TOOLCHAIN_CACHE_HIT" == "true" ]]; then
+          du -sh \
+            openwrt/staging_dir/host \
+            openwrt/staging_dir/toolchain-* \
+            openwrt/build_dir/host \
+            openwrt/build_dir/toolchain-* \
+            2>/dev/null || true
+        fi
 
     - name: Download Packages
       run: |
@@ -385,76 +359,77 @@ jobs:
 
         echo "status=success" >> $GITHUB_OUTPUT
 
-    - name: Build Time Statistics
-      if: always()
+    - name: Cache Statistics
+      if: always() && !cancelled()
       continue-on-error: true
+      env:
+        DL_MATCH: ${{ steps.dl_cache.outputs.cache-matched-key }}
+        CCACHE_MATCH: ${{ steps.ccache_cache.outputs.cache-matched-key }}
+        GO_MATCH: ${{ steps.go_cache.outputs.cache-matched-key }}
+        TOOLCHAIN_MATCH: ${{ steps.toolchain_cache.outputs.cache-matched-key }}
       run: |
-        cd openwrt
+        cache_status() {
+          if [[ "$1" != "true" ]]; then
+            echo "Disabled"
+          elif [[ -n "$2" ]]; then
+            echo "Hit"
+          else
+            echo "Miss"
+          fi
+        }
+
+        cache_size() {
+          if [[ -d "$1" ]]; then
+            du -sh "$1" | cut -f1
+          else
+            echo "-"
+          fi
+        }
+
+        CCACHE_RATE="-"
+
+        if [[ "$ENABLE_CCACHE" == "true" ]]; then
+          STATS=$(ccache --show-stats 2>/dev/null || true)
+          printf '%s\n' "$STATS"
+
+          CCACHE_RATE=$(printf '%s\n' "$STATS" |
+            awk '/^[[:space:]]*Hits:/ {
+              gsub(/[()]/, "", $NF)
+              print $NF
+              exit
+            }')
+
+          CCACHE_RATE="${CCACHE_RATE:--}"
+        fi
+
+        TOOLCHAIN_SIZE="-"
+
+        if [[ "$ENABLE_TOOLCHAIN_CACHE" == "true" ]]; then
+          TOOLCHAIN_SIZE=$(
+            du -sch \
+              openwrt/staging_dir/host \
+              openwrt/staging_dir/toolchain-* \
+              openwrt/build_dir/host \
+              openwrt/build_dir/toolchain-* \
+              2>/dev/null |
+            tail -n 1 | cut -f1 || true
+          )
+          TOOLCHAIN_SIZE="${TOOLCHAIN_SIZE:--}"
+        fi
 
         {
           echo ""
-          echo "## Build Time Statistics"
-
-          for phase in tools toolchain target packages firmware; do
-            LOG="build-${phase}.log"
-
-            [[ -f "$LOG" ]] || continue
-
-            echo ""
-            echo "### Top 15: $phase"
-            echo ""
-
-            # 提取编译耗时记录
-            RESULT=$(
-              sed -E 's/\x1B\[[0-9;]*[mK]//g' "$LOG" |
-              awk -F '#' '
-                /time:[[:space:]]/ && NF >= 4 {
-                  name = $1
-                  sub(/^.*time:[[:space:]]*/, "", name)
-
-                  elapsed = $NF
-                  gsub(/[[:space:]]/, "", elapsed)
-
-                  if (elapsed ~ /^[0-9]+(\.[0-9]+)?$/) {
-                    printf "%.2f\t%s\n", elapsed, name
-                  }
-                }
-              ' |
-              sort -k1,1nr |
-              head -n 15
-            )
-
-            if [[ -n "$RESULT" ]]; then
-              echo '| Seconds | Build target |'
-              echo '| ---: | --- |'
-
-              printf '%s\n' "$RESULT" |
-                awk -F '\t' \
-                  '{printf "| %s | %s |\n", $1, $2}'
-            else
-              echo "No package timing records found."
-            fi
-
-          done
-
+          echo "## Cache Summary"
+          echo ""
+          echo '| Cache | Status | Local size |'
+          echo '| --- | --- | ---: |'
+          echo "| Download | $(cache_status "$ENABLE_DL_CACHE" "$DL_MATCH") | $(cache_size openwrt/dl) |"
+          echo "| Compiler | $(cache_status "$ENABLE_CCACHE" "$CCACHE_MATCH") | $(cache_size openwrt/.ccache) |"
+          echo "| Go | $(cache_status "$ENABLE_GO_CACHE" "$GO_MATCH") | $(cache_size openwrt/tmp/go-build) |"
+          echo "| Toolchain | $(cache_status "$ENABLE_TOOLCHAIN_CACHE" "$TOOLCHAIN_MATCH") | $TOOLCHAIN_SIZE |"
+          echo ""
+          echo "**ccache hit rate: $CCACHE_RATE**"
         } | tee -a "$GITHUB_STEP_SUMMARY"
-
-        echo "===== Timing log diagnostics ====="
-
-        for LOG in build-*.log; do
-          [[ -f "$LOG" ]] || continue
-
-          echo "===== $LOG ====="
-          grep -m 10 'time:' "$LOG" || true
-        done
-
-    - name: Cache Statistics
-      if: always() && env.ENABLE_CCACHE == 'true'
-      run: |
-        ccache --show-stats || true
-        HIT=$(ccache --show-stats | awk '/^[[:space:]]*Hits:/ {print $NF; exit}' | tr -d '()')
-        echo "CCACHE_HIT_RATE=${HIT:-unknown}" >> "$GITHUB_ENV"
-        du -sh openwrt/dl openwrt/.ccache openwrt/tmp/go-build openwrt/dl/go-mod-cache openwrt/staging_dir/host openwrt/staging_dir/toolchain-* openwrt/build_dir/host openwrt/build_dir/toolchain-* 2>/dev/null || true
 
     - name: Save Download Cache
       if: steps.compile.outcome == 'success' && env.ENABLE_DL_CACHE == 'true' && steps.dl_cache.outputs.cache-hit != 'true'
@@ -532,12 +507,15 @@ jobs:
 
     - name: Machine Information
       if: always()
+      continue-on-error: true
       run: |
-        echo "======================="
-        lscpu | grep -E "name|Core|Thread"
-        echo "======================="
-        df -h
-        echo "======================="
+        echo "===== Runner Information ====="
+        echo "OS: $RUNNER_OS_VERSION"
+        echo "Architecture: $RUNNER_ARCH"
+        echo "CPU threads: $(nproc)"
+        lscpu | grep '^Model name:' || true
+        free -h
+        df -h "$GITHUB_WORKSPACE"
 
     - name: Organize files
       id: organize
