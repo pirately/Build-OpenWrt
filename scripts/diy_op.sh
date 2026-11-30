@@ -69,3 +69,6 @@ fi
 if [[ "$ENABLE_ADGUARDHOME" == true ]]; then
   echo "CONFIG_PACKAGE_adguardhome=y" >> .config
 fi
+if [[ "$WRT_PLUGIN" == "dae" ]]; then
+  cat "$GITHUB_WORKSPACE/config/dae.config" >> .config
+fi

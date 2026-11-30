@@ -65,7 +65,7 @@ jobs:
           libbpf-dev libclang-dev libdw-dev libelf-dev libncurses-dev libssl-dev lld \
           llvm ninja-build patch perl pkgconf python3 python3-cryptography \
           python3-dev python3-packaging python3-pyelftools python3-setuptools qemu-utils rsync swig \
-          unzip wget xz-utils zlib1g-dev zstd
+          unzip wget xz-utils zlib1g-dev zstd dwarves
 
         sudo apt-get -yqq autoremove --purge && sudo apt-get -yqq clean
         sudo timedatectl set-timezone "Asia/Shanghai"
@@ -195,6 +195,19 @@ jobs:
           grep -Fx "CONFIG_CCACHE_DIR=\"$CCACHE_DIR\"" .config
         fi
         grep -Ei '^CONFIG_PACKAGE_.*(rust|llvm).*=[ym]' .config || true
+
+        if [[ "$WRT_PLUGIN" == dae ]]; then
+          for option in KERNEL_DEBUG_INFO KERNEL_DEBUG_INFO_BTF \
+            PACKAGE_dae PACKAGE_dae-geoip PACKAGE_dae-geosite \
+            PACKAGE_luci-app-dae PACKAGE_kmod-sched-core \
+            PACKAGE_kmod-sched-bpf PACKAGE_kmod-veth PACKAGE_kmod-xdp-sockets-diag; do
+            grep -qx "CONFIG_${option}=y" .config || {
+              echo "Missing DAE build option: CONFIG_${option}=y" >&2
+              exit 1
+            }
+          done
+          pahole --version
+        fi
 
     - name: Check and Fix Rust CI LLVM
       run: |

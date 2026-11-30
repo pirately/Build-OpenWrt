@@ -64,6 +64,9 @@ case "$WRT_PLUGIN" in
         ADD_FEED nikki \
             'https://github.com/nikkinikki-org/OpenWrt-nikki.git;main'
         ;;
+    dae)
+        # DAE 使用当前源码自带的 packages / luci feeds
+        ;;
     *)
         echo "Unsupported plugin: $WRT_PLUGIN"
         exit 1
