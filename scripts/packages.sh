@@ -38,10 +38,13 @@ UPDATE_PACKAGE() {
 }
 
 # 拉取现代 LuCI 主题（已剔除不兼容 master 的旧版主题）
-UPDATE_PACKAGE "aurora" "eamonxg/luci-theme-aurora" "master"
-UPDATE_PACKAGE "aurora-config" "eamonxg/luci-app-aurora-config" "master"
-UPDATE_PACKAGE "shadcn" "eamonxg/luci-theme-shadcn" "main"
-UPDATE_PACKAGE "vantage" "anothaDev/luci-theme-vantage" "main"
+if [[ "$WRT_THEME" == "aurora" || "$WRT_THEME" == "shadcn" ]]; then
+  UPDATE_PACKAGE "$WRT_THEME" "eamonxg/luci-theme-$WRT_THEME" "master"
+	if [[ "$WRT_THEME" == "aurora" ]]; then
+		UPDATE_PACKAGE "$WRT_THEME-config" "eamonxg/luci-app-$WRT_THEME-config" "master"
+	fi
+fi
+# UPDATE_PACKAGE "vantage" "anothaDev/luci-theme-vantage" "main"
 
 # 其他插件: passwall|passwall2|nikki|adguardhome
 if [[ $WRT_PLUGIN == "passwall" || $WRT_PLUGIN == "passwall2" ]]; then
