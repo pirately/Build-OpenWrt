@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+ROOT="$PWD"
 
 # ImmortalWrt 默认设置包
 if [[ "$WRT_REPO" != *"immortalwrt/immortalwrt"* ]]; then

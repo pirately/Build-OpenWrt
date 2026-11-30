@@ -639,7 +639,11 @@ jobs:
         fi
 
         SECONDS_TOTAL=${BUILD_SECONDS:-0}
-        CONTENT+=$(printf '\n\n⏱️编译耗时：%s小时%s分钟\n\n📦ccache 命中率：%s' "$((SECONDS_TOTAL/3600))" "$((SECONDS_TOTAL%3600/60))" "${CCACHE_HIT_RATE:-未知}")
+        CONTENT+=$(printf '\n\n⏱️编译耗时：%s小时%s分%s秒\n\n📦ccache 命中率：%s' \
+          "$((SECONDS_TOTAL/3600))" \
+          "$((SECONDS_TOTAL/60))" \
+          "$((SECONDS_TOTAL%60))" \
+          "${CCACHE_HIT_RATE:-未知}")
 
         JSON_DATA=$(jq -n \
           --arg spt "$WXPUSHER_SPT" \
