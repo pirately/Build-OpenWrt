@@ -148,7 +148,16 @@ jobs:
         sed -i "s/%D %V, %C/OpenWrt by Jeffen ${WRT_TIME}/g" openwrt/package/base-files/files/etc/banner
         cp -rf OpenWrt_Files/diy/* ./ && rm -rf ./banner
         cp -f OpenWrt_Files/scripts/diy.sh "$GITHUB_WORKSPACE/scripts"
-        cp -rf "OpenWrt_Files/${WRT_PLUGIN}"/* ./ && rm -rf OpenWrt_Files
+        
+        # 由于私有仓库中没有对应目录，复制会失败。可以支持没有专用预设文件的插件
+        # cp -rf "OpenWrt_Files/${WRT_PLUGIN}"/* ./ && rm -rf OpenWrt_Files
+        PLUGIN_DIR="OpenWrt_Files/${WRT_PLUGIN}"
+        if [[ -d "$PLUGIN_DIR" ]]; then
+          cp -a "$PLUGIN_DIR"/. ./
+        else
+          echo "No private configuration for $WRT_PLUGIN, skipping."
+        fi
+        rm -rf OpenWrt_Files
         
         if [ -d files ]; then
           mkdir -p openwrt/files
