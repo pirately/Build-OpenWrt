@@ -65,7 +65,7 @@ case "$WRT_PLUGIN" in
             'https://github.com/nikkinikki-org/OpenWrt-nikki.git;main'
         ;;
     dae)
-        # DAE 使用当前源码自带的 packages / luci feeds
+        ADD_FEED daeuniverse 'https://github.com/daeuniverse/openwrt-packages.git;main' 
         ;;
     *)
         echo "Unsupported plugin: $WRT_PLUGIN"
@@ -76,6 +76,12 @@ esac
 # 统一更新所有 Feeds
 cat feeds.conf.default
 ./scripts/feeds update -a
+
+if [[ "$WRT_PLUGIN" == dae ]]; then
+    git -C feeds/daeuniverse fetch origin "$DAE_FEED_HASH"
+    git -C feeds/daeuniverse checkout --detach "$DAE_FEED_HASH"
+    ./scripts/feeds update -i
+fi
 
 # 按需下载第三方主题
 case "$WRT_THEME" in
@@ -104,6 +110,11 @@ case "$WRT_PLUGIN" in
         ;;
     nikki)
         ./scripts/feeds install -a -f -p nikki
+        ;;
+    dae)
+        ./scripts/feeds install -f -p daeuniverse vmlinux-btf-builtin dae luci-lib-daeuniverse luci-app-dae
+        git clone --depth=1 --recurse-submodules --shallow-submodules \
+            --branch "$DAE_TAG" https://github.com/daeuniverse/dae.git feeds/daeuniverse/dae/src
         ;;
 esac
 

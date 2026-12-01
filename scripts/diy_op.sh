@@ -69,6 +69,50 @@ fi
 if [[ "$ENABLE_ADGUARDHOME" == true ]]; then
   echo "CONFIG_PACKAGE_adguardhome=y" >> .config
 fi
+# DAE
 if [[ "$WRT_PLUGIN" == "dae" ]]; then
   cat "$GITHUB_WORKSPACE/config/dae.config" >> .config
+
+  # 下载 doona Web UI
+  (
+    set -euo pipefail
+
+    echo "Installing doona ${DOONA_TAG}..."
+
+    WORK_DIR="$(mktemp -d)"
+    trap 'rm -rf "$WORK_DIR"' EXIT
+
+    FILE="doona-${DOONA_TAG#v}.tar.gz"
+    BASE_URL="https://github.com/Zakkaus/doona/releases/download/${DOONA_TAG}"
+    DEST_DIR="$ROOT/files/usr/share/doona-web"
+
+    curl -fsSL --retry 3 \
+      "$BASE_URL/$FILE" \
+      -o "$WORK_DIR/$FILE"
+
+    curl -fsSL --retry 3 \
+      "$BASE_URL/SHA256SUMS" \
+      -o "$WORK_DIR/SHA256SUMS"
+
+    # SHA256 校验
+    (
+      cd "$WORK_DIR"
+      awk -v f="$FILE" '$2 == f' SHA256SUMS | sha256sum -c -
+    )
+
+    # 安装 Web UI
+    mkdir -p "$DEST_DIR"
+    tar -xzf "$WORK_DIR/$FILE" -C "$DEST_DIR"
+
+    test -s "$DEST_DIR/index.html"
+
+    echo "doona ${DOONA_TAG} installed successfully."
+
+    # 输出编译版本信息
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+      printf 'DAE=%s\nFeed=%s\ndoona=%s\n' \
+        "$DAE_TAG" "$DAE_FEED_HASH" "$DOONA_TAG" \
+        >> "$GITHUB_STEP_SUMMARY"
+    fi
+  )
 fi

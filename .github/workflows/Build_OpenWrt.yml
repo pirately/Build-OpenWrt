@@ -169,6 +169,11 @@ jobs:
 
         find ./ -maxdepth 3 -type f -iregex ".*\(config\|sh\)$" -exec sed -i 's/\r//' {} \; -exec chmod +x {} \;
 
+    - name: Resolve DAE versions
+      if: env.WRT_PLUGIN == 'dae'
+      run: |
+        bash scripts/dae-versions.sh >> "$GITHUB_ENV"
+
     - name: Custom Settings
       run: |
         cd ./openwrt/package/
@@ -198,7 +203,7 @@ jobs:
 
         if [[ "$WRT_PLUGIN" == dae ]]; then
           for option in KERNEL_DEBUG_INFO KERNEL_DEBUG_INFO_BTF \
-            PACKAGE_dae PACKAGE_dae-geoip PACKAGE_dae-geosite \
+            PACKAGE_dae PACKAGE_v2ray-geoip PACKAGE_v2ray-geosite PACKAGE_vmlinux-btf-builtin \
             PACKAGE_luci-app-dae PACKAGE_kmod-sched-core \
             PACKAGE_kmod-sched-bpf PACKAGE_kmod-veth PACKAGE_kmod-xdp-sockets-diag; do
             grep -qx "CONFIG_${option}=y" .config || {
@@ -208,6 +213,13 @@ jobs:
           done
           pahole --version
         fi
+
+    - name: Setup Go for official DAE
+      if: env.WRT_PLUGIN == 'dae'
+      uses: actions/setup-go@v6
+      with:
+        go-version-file: openwrt/feeds/daeuniverse/dae/src/go.mod
+        cache: false
 
     - name: Check and Fix Rust CI LLVM
       run: |
@@ -663,7 +675,7 @@ jobs:
         SECONDS_TOTAL=${BUILD_SECONDS:-0}
         CONTENT+=$(printf '\n\n⏱️编译耗时：%s小时%s分%s秒\n\n📦ccache 命中率：%s' \
           "$((SECONDS_TOTAL/3600))" \
-          "$((SECONDS_TOTAL/60))" \
+          "$((SECONDS_TOTAL%3600/60))" \
           "$((SECONDS_TOTAL%60))" \
           "${CCACHE_HIT_RATE:-未知}")
 
