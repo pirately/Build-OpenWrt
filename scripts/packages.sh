@@ -99,6 +99,17 @@ case "$WRT_THEME" in
         ;;
 esac
 
+# 移除 ImmortalWrt 自带的 DAE，避免软件包冲突
+if [[ "$WRT_PLUGIN" == dae ]]; then
+    rm -rf \
+        feeds/packages/net/dae \
+        feeds/luci/applications/luci-app-dae \
+        package/feeds/packages/dae \
+        package/feeds/luci/luci-app-dae
+
+    ./scripts/feeds update -i
+fi
+
 # 统一安装 Feeds
 ./scripts/feeds install -a
 
@@ -112,9 +123,33 @@ case "$WRT_PLUGIN" in
         ./scripts/feeds install -a -f -p nikki
         ;;
     dae)
-        ./scripts/feeds install -f -p daeuniverse vmlinux-btf-builtin dae luci-lib-daeuniverse luci-app-dae
-        git clone --depth=1 --recurse-submodules --shallow-submodules \
-            --branch "$DAE_TAG" https://github.com/daeuniverse/dae.git feeds/daeuniverse/dae/src
+        ./scripts/feeds install -f -p daeuniverse \
+            vmlinux-btf-builtin \
+            dae \
+            luci-lib-daeuniverse \
+            luci-app-dae
+
+        git clone --depth=1 \
+            --recurse-submodules \
+            --shallow-submodules \
+            --branch "$DAE_TAG" \
+            https://github.com/daeuniverse/dae.git \
+            feeds/daeuniverse/dae/src
+
+        # 检查实际使用的软件包来源
+        DAE_PKG="$(readlink -f package/feeds/daeuniverse/dae)"
+
+        echo "===== DAE package verification ====="
+        echo "DAE version: $DAE_TAG"
+        echo "DAE package: $DAE_PKG"
+
+        test -f "$DAE_PKG/Makefile"
+        test ! -e package/feeds/packages/dae
+        test ! -d feeds/packages/net/dae
+
+        grep -nE 'DAE_VERSION|PKG_VERSION' "$DAE_PKG/Makefile"
+
+        git -C feeds/daeuniverse/dae/src describe --tags --exact-match
         ;;
 esac
 
