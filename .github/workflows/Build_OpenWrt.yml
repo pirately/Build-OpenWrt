@@ -314,17 +314,6 @@ jobs:
           openwrt/build_dir/toolchain-*
         key: toolchain-full-${{ env.RUNNER_OS_VERSION }}-${{ runner.arch }}-${{ env.WRT_VER }}-${{ env.WRT_TARGET }}-${{ env.BUILD_FINGERPRINT }}
 
-    - name: Reset DAE Go cache
-      if: env.WRT_PLUGIN == 'dae'
-      working-directory: openwrt
-      run: |
-        echo "Cleaning Go module and build caches..."
-
-        rm -rf dl/go-mod-cache
-        rm -rf tmp/go-build
-
-        echo "Go caches cleaned."
-
     - name: Download Packages
       run: |
         cd ./openwrt
