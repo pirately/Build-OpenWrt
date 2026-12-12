@@ -1,9 +1,30 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+
+trap 'echo "::error file=adguardhome.sh,line=$LINENO::Failed: $BASH_COMMAND" >&2' ERR
+
+: "${WRT_TARGET:?WRT_TARGET is not set}"
+: "${AGH_TAG:?AGH_TAG is not set}"
+
+echo "===== AdGuard Home ====="
+echo "Target: $WRT_TARGET"
+echo "Version: $AGH_TAG"
+
 [[ "$WRT_TARGET" == x86_64 ]] || { echo 'AGH binary packaging currently supports x86_64 only' >&2; exit 1; }
-mapfile -t recipes < <(find feeds/packages -path '*/adguardhome/Makefile' -type f)
-[[ ${#recipes[@]} == 1 ]]
+mapfile -t recipes < <(
+    find feeds/packages -iname adguardhome \
+        -type d -exec find {} -maxdepth 1 \
+        -name Makefile -type f \;
+)
+
+if [[ ${#recipes[@]} != 1 ]]; then
+    echo "::error::Expected one AGH Makefile, found ${#recipes[@]}"
+    printf '%s\n' "${recipes[@]}"
+    exit 1
+fi
+
 recipe=${recipes[0]}
+echo "AGH Makefile: $recipe"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 asset=AdGuardHome_linux_amd64.tar.gz
 url="https://github.com/AdguardTeam/AdGuardHome/releases/download/$AGH_TAG"
@@ -28,3 +49,6 @@ s,n=re.subn(r'\$\(GO_PKG_BUILD_BIN_DIR\)/AdGuardHome', '$(PKG_BUILD_DIR)/AdGuard
 block='define Build/Prepare\n\tmkdir -p $(PKG_BUILD_DIR)\n\tcp ./files/AdGuardHome $(PKG_BUILD_DIR)/AdGuardHome\nendef\n\ndefine Build/Compile\nendef\n\ndefine Build/Configure\nendef\n\n'
 pos=s.index('$(eval $(call BuildPackage,'); s=s[:pos]+block+s[pos:]; p.write_text(s)
 PY
+echo "===== AdGuard Home ready ====="
+echo "Version: $AGH_TAG"
+echo "Package: $recipe"
