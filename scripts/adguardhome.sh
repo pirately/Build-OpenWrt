@@ -30,7 +30,52 @@ asset=AdGuardHome_linux_amd64.tar.gz
 url="https://github.com/AdguardTeam/AdGuardHome/releases/download/$AGH_TAG"
 curl -fsSL --retry 3 "$url/$asset" -o "$work/$asset"
 curl -fsSL --retry 3 "$url/checksums.txt" -o "$work/checksums.txt"
-(cd "$work"; awk -v f="$asset" '$2==f || $2=="*"f {print $1 "  " f; n++} END {if(n!=1) exit 1}' checksums.txt > check; sha256sum -c check)
+echo "===== Verifying AdGuard Home SHA256 ====="
+
+(
+    cd "$work"
+
+    python3 - "$asset" <<'PY'
+import re
+import sys
+import hashlib
+from pathlib import Path
+
+asset = sys.argv[1]
+checksums = Path("checksums.txt").read_text()
+matches = []
+
+for line in checksums.splitlines():
+    if asset not in line:
+        continue
+
+    hashes = re.findall(
+        r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])",
+        line
+    )
+
+    if len(hashes) == 1:
+        matches.append(hashes[0].lower())
+
+if len(matches) != 1:
+    print("::error::Unable to identify unique SHA256 checksum")
+    print(checksums)
+    sys.exit(1)
+
+expected = matches[0]
+
+with open(asset, "rb") as f:
+    actual = hashlib.file_digest(f, "sha256").hexdigest()
+
+print(f"Expected SHA256: {expected}")
+print(f"Actual SHA256:   {actual}")
+
+if actual != expected:
+    sys.exit("SHA256 verification failed")
+
+print(f"{asset}: OK")
+PY
+)
 tar -xzf "$work/$asset" -C "$work" AdGuardHome/AdGuardHome
 "$work/AdGuardHome/AdGuardHome" --version | grep -F "${AGH_TAG#v}"
 mkdir -p "$(dirname "$recipe")/files"
