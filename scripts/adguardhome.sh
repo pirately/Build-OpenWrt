@@ -25,6 +25,11 @@ fi
 
 recipe=${recipes[0]}
 echo "AGH Makefile: $recipe"
+echo "===== Original AdGuard Home Makefile ====="
+cat "$recipe"
+echo "===== AdGuard Home package files ====="
+ls -la "$(dirname "$recipe")/files"
+
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 asset=AdGuardHome_linux_amd64.tar.gz
 url="https://github.com/AdguardTeam/AdGuardHome/releases/download/$AGH_TAG"
