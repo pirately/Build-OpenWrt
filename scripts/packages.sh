@@ -55,14 +55,14 @@ ADD_FEED() {
 case "$WRT_PLUGIN" in
     passwall|passwall2)
         ADD_FEED passwall_packages \
-            'https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main'
+            "https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git^$DEP_HASH"
 
         ADD_FEED passwall_luci \
-            "https://github.com/Openwrt-Passwall/openwrt-${WRT_PLUGIN}.git;main"
+            "https://github.com/Openwrt-Passwall/openwrt-${WRT_PLUGIN}.git^$PLUGIN_HASH"
         ;;
     nikki)
         ADD_FEED nikki \
-            'https://github.com/nikkinikki-org/OpenWrt-nikki.git;main'
+            "https://github.com/nikkinikki-org/OpenWrt-nikki.git^$PLUGIN_HASH"
         ;;
     dae)
         ADD_FEED daeuniverse 'https://github.com/daeuniverse/openwrt-packages.git;main' 
@@ -121,6 +121,11 @@ if [[ "$WRT_PLUGIN" == dae ]]; then
     ./scripts/feeds update -i
 fi
 
+if [[ "$ENABLE_ADGUARDHOME" == true ]]; then
+    bash "$GITHUB_WORKSPACE/scripts/adguardhome.sh"
+    ./scripts/feeds update -i
+fi
+
 # 统一安装 Feeds
 ./scripts/feeds install -a
 
@@ -165,3 +170,14 @@ case "$WRT_PLUGIN" in
 esac
 
 echo "All package feeds are ready."
+# Optional appearance defaults, only for selected theme.
+case "$WRT_THEME" in
+  argon)
+    while IFS= read -r -d '' f; do
+      sed -i "s/primary '.*'/primary '#31a1a1'/g; s/'0.2'/'0.5'/g; s/'none'/'bing'/g; s/'600'/'normal'/g" "$f"
+    done < <(find feeds/luci package -path '*/luci-app-argon-config/root/etc/config/argon' -type f -print0)
+    ;;
+  aurora)
+    find package/luci-app-aurora-config -name '*.template' -type f -exec sed -i "s/nav_type '.*'/nav_type 'dropdown'/g; s/struct_radius_base '.*'/struct_radius_base '0.125rem'/g" {} +
+    ;;
+esac

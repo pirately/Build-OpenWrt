@@ -34,6 +34,10 @@ jobs:
         source "${GITHUB_WORKSPACE}/settings/settings.ini"
         source scripts/resolve-source.sh
         resolve_source
+        source scripts/versions.sh
+        resolve_components
+        component_env >> "$GITHUB_ENV"
+        echo "BUILD_KEY=$(build_key)" >> "$GITHUB_ENV"
         echo "WRT_COMMIT=$WRT_COMMIT" >> "$GITHUB_ENV"
         {
           echo "WRT_REPO=${WRT_REPO}"
@@ -169,22 +173,14 @@ jobs:
 
         find ./ -maxdepth 3 -type f -iregex ".*\(config\|sh\)$" -exec sed -i 's/\r//' {} \; -exec chmod +x {} \;
 
-    - name: Resolve DAE versions
-      if: env.WRT_PLUGIN == 'dae'
-      run: |
-        bash scripts/dae-versions.sh >> "$GITHUB_ENV"
-
     - name: Custom Settings
       run: |
         cd ./openwrt/package/
         "$GITHUB_WORKSPACE/scripts/packages.sh"
-        "$GITHUB_WORKSPACE/scripts/handles.sh"
 
         cd ../
         cat "$GITHUB_WORKSPACE/config/${WRT_TARGET}.config" "$GITHUB_WORKSPACE/config/general.config" >> .config
         "$GITHUB_WORKSPACE/scripts/settings.sh"
-        "$GITHUB_WORKSPACE/scripts/diy.sh"
-        "$GITHUB_WORKSPACE/scripts/diy_op.sh"
 
         # 移除已有的 ccache 配置，避免重复定义
         sed -i -E '/^(CONFIG_CCACHE=|# CONFIG_CCACHE is not set|CONFIG_CCACHE_DIR=|# CONFIG_CCACHE_DIR is not set)/d' .config
@@ -651,6 +647,17 @@ jobs:
         tag_name: ${{ env.WRT_VER }}_${{ env.WRT_TARGET }}_${{ env.WRT_DATE }}
         body_path: release.txt
         files: ${{ env.FIRMWARE }}/*
+
+    - name: Record successful build
+      if: success() && steps.organize.outputs.status == 'success'
+      run: printf "%s\n" "$BUILD_KEY" > .commitHash
+
+    - name: Save successful build marker
+      if: success() && steps.organize.outputs.status == 'success'
+      uses: actions/cache/save@v5
+      with:
+        path: .commitHash
+        key: ${{ env.BUILD_KEY }}
 
     - name: Push Information Notice
       if: always() && env.INFORMATION_NOTICE == 'true' && !cancelled()

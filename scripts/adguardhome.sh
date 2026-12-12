@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$WRT_TARGET" == x86_64 ]] || { echo 'AGH binary packaging currently supports x86_64 only' >&2; exit 1; }
+mapfile -t recipes < <(find feeds/packages -path '*/adguardhome/Makefile' -type f)
+[[ ${#recipes[@]} == 1 ]]
+recipe=${recipes[0]}
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+asset=AdGuardHome_linux_amd64.tar.gz
+url="https://github.com/AdguardTeam/AdGuardHome/releases/download/$AGH_TAG"
+curl -fsSL --retry 3 "$url/$asset" -o "$work/$asset"
+curl -fsSL --retry 3 "$url/checksums.txt" -o "$work/checksums.txt"
+(cd "$work"; awk -v f="$asset" '$2==f || $2=="*"f {print $1 "  " f; n++} END {if(n!=1) exit 1}' checksums.txt > check; sha256sum -c check)
+tar -xzf "$work/$asset" -C "$work" AdGuardHome/AdGuardHome
+"$work/AdGuardHome/AdGuardHome" --version | grep -F "${AGH_TAG#v}"
+mkdir -p "$(dirname "$recipe")/files"
+cp "$work/AdGuardHome/AdGuardHome" "$(dirname "$recipe")/files/AdGuardHome"
+# Replace source/build metadata while retaining native service, conffiles and install paths.
+python3 - "$recipe" "${AGH_TAG#v}" <<'PY'
+import re,sys,pathlib
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+s,n=re.subn(r'^PKG_VERSION\s*:?=.*$', 'PKG_VERSION:='+sys.argv[2],s,flags=re.M); assert n==1
+s=re.sub(r'^PKG_(?:SOURCE[^\s:=]*|HASH|MIRROR_HASH|BUILD_DEPENDS)\s*:?=.*\n','',s,flags=re.M)
+s=re.sub(r'^include .*golang[^\n]*\n','',s,flags=re.M)
+s=re.sub(r'^\$\(eval \$\(call GoPackage,[^\n]*\n','',s,flags=re.M)
+s=re.sub(r'^define Build/(?:Prepare|Compile|Configure)\n.*?^endef\n','',s,flags=re.M|re.S)
+# Native install recipes generally use GO_PKG_BUILD_BIN_DIR/AdGuardHome.
+s,n=re.subn(r'\$\(GO_PKG_BUILD_BIN_DIR\)/AdGuardHome', '$(PKG_BUILD_DIR)/AdGuardHome',s); assert n>=1, 'Unsupported native AGH install recipe'
+block='define Build/Prepare\n\tmkdir -p $(PKG_BUILD_DIR)\n\tcp ./files/AdGuardHome $(PKG_BUILD_DIR)/AdGuardHome\nendef\n\ndefine Build/Compile\nendef\n\ndefine Build/Configure\nendef\n\n'
+pos=s.index('$(eval $(call BuildPackage,'); s=s[:pos]+block+s[pos:]; p.write_text(s)
+PY

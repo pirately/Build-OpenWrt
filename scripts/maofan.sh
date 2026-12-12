@@ -5,7 +5,7 @@ case "${1:-}" in
   fetch)
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
-    git clone --depth=1 --branch v1.2.0 https://github.com/huladabang/luci-theme-maofan.git "$work/source"
+    git clone --depth=1 --branch "$MAOFAN_TAG" https://github.com/huladabang/luci-theme-maofan.git "$work/source"
     mkdir -p package/maofan
     for pkg in "${packages[@]}"; do
       test -f "$work/source/packages/$pkg/Makefile"

@@ -21,7 +21,9 @@ jobs:
           source settings/settings.ini
           source scripts/resolve-source.sh
           resolve_source
-          echo "key=source-v2-$(printf '%s\n' "$WRT_REPO" "$WRT_BRANCH" "$WRT_COMMIT" "$WRT_PLUGIN" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          source scripts/versions.sh
+          resolve_components
+          echo "key=$(build_key)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v5
         id: seen
         with:
@@ -34,10 +36,3 @@ jobs:
         run: |
           set -euo pipefail
           gh workflow run Build_OpenWrt.yml --ref "$GITHUB_REF_NAME"
-          # Dispatch success is recorded; failed builds can be retried manually.
-          printf '%s\n' '${{ steps.source.outputs.key }}' > .commitHash
-      - uses: actions/cache/save@v5
-        if: steps.seen.outputs.cache-hit != 'true'
-        with:
-          path: .commitHash
-          key: ${{ steps.source.outputs.key }}
