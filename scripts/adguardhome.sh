@@ -76,10 +76,33 @@ if actual != expected:
 print(f"{asset}: OK")
 PY
 )
-tar -xzf "$work/$asset" -C "$work" AdGuardHome/AdGuardHome
-"$work/AdGuardHome/AdGuardHome" --version | grep -F "${AGH_TAG#v}"
+echo "===== Extracting AdGuard Home ====="
+
+mkdir -p "$work/extracted"
+tar -xzf "$work/$asset" -C "$work/extracted"
+
+mapfile -t binaries < <(
+    find "$work/extracted" -type f -name AdGuardHome
+)
+
+if [[ ${#binaries[@]} -ne 1 ]]; then
+    echo "::error::Expected one AGH binary, found ${#binaries[@]}"
+    tar -tzf "$work/$asset"
+    exit 1
+fi
+
+binary="${binaries[0]}"
+
+echo "AGH binary: $binary"
+
+chmod +x "$binary"
+
+echo "===== Checking AdGuard Home version ====="
+"$binary" --version | grep -F "${AGH_TAG#v}"
+
+echo "===== Installing AdGuard Home binary ====="
 mkdir -p "$(dirname "$recipe")/files"
-cp "$work/AdGuardHome/AdGuardHome" "$(dirname "$recipe")/files/AdGuardHome"
+install -m 0755 "$binary" "$(dirname "$recipe")/files/AdGuardHome"
 # Replace source/build metadata while retaining native service, conffiles and install paths.
 python3 - "$recipe" "${AGH_TAG#v}" <<'PY'
 import re,sys,pathlib
