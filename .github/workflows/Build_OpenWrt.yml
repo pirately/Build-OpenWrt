@@ -364,9 +364,16 @@ jobs:
 
           echo "BUILD_SECONDS=$elapsed" >> "$GITHUB_ENV"
 
-          printf '\n**Total build time: %dm %02ds**\n' \
-            "$((elapsed/60))" "$((elapsed%60))" \
-            >> "$GITHUB_STEP_SUMMARY"
+          if (( elapsed >= 3600 )); then
+            printf '\n**Total build time: %dh %02dm %02ds**\n' \
+              "$((elapsed/3600))" "$((elapsed%3600/60))" "$((elapsed%60))"
+          elif (( elapsed >= 60 )); then
+            printf '\n**Total build time: %dm %02ds**\n' \
+              "$((elapsed/60))" "$((elapsed%60))"
+          else
+            printf '\n**Total build time: %ds**\n' "$elapsed"
+          fi >> "$GITHUB_STEP_SUMMARY"
+
         }
 
         trap cleanup EXIT
