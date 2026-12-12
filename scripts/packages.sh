@@ -85,6 +85,17 @@ fi
 
 # 按需下载第三方主题
 case "$WRT_THEME" in
+    maofan)
+        bash "$GITHUB_WORKSPACE/scripts/maofan.sh" fetch
+        ;;
+    argon)
+        if ! find feeds/luci -type d -name luci-theme-argon | grep -q .; then
+            git clone --depth=1 -b master https://github.com/jerrykuku/luci-theme-argon.git package/luci-theme-argon
+        fi
+        if ! find feeds/luci -type d -name luci-app-argon-config | grep -q .; then
+            git clone --depth=1 https://github.com/jerrykuku/luci-app-argon-config.git package/luci-app-argon-config
+        fi
+        ;;
     aurora|shadcn)
         UPDATE_PACKAGE "luci-theme-$WRT_THEME" \
             "eamonxg/luci-theme-$WRT_THEME" "master"

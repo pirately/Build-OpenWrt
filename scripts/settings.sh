@@ -3,8 +3,7 @@
 if [[ -d feeds/luci/collections ]]; then
   # 移除 luci-app-attendedsysupgrade
   find feeds/luci/collections -type f -name Makefile -exec sed -i '/luci-app-attendedsysupgrade/d' {} +
-  # 修改默认主题
-  find feeds/luci/collections -type f -name Makefile -exec sed -i "s/luci-theme-bootstrap/luci-theme-${WRT_THEME}/g" {} +
+  # 保留原生 LuCI collection 依赖，主题通过独立配置选择
 fi
 
 # 添加编译日期标识
@@ -24,3 +23,7 @@ fi
 
 #修改默认IP地址
 # sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" $CFG_FILE
+
+if [[ "$WRT_THEME" == maofan ]]; then
+  bash "$GITHUB_WORKSPACE/scripts/maofan.sh" config
+fi

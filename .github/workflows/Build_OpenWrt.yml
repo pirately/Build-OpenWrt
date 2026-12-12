@@ -23,14 +23,18 @@ jobs:
 
     steps:
     - name: Checkout Projects
-      uses: actions/checkout@main
+      uses: actions/checkout@v7
 
       with:
         persist-credentials: false
 
     - name: Load Settings.ini
       run: |
+        set -euo pipefail
         source "${GITHUB_WORKSPACE}/settings/settings.ini"
+        source scripts/resolve-source.sh
+        resolve_source
+        echo "WRT_COMMIT=$WRT_COMMIT" >> "$GITHUB_ENV"
         {
           echo "WRT_REPO=${WRT_REPO}"
           echo "WRT_BRANCH=${WRT_BRANCH}"
@@ -93,6 +97,7 @@ jobs:
         git clone --depth=1 --single-branch --branch "$WRT_BRANCH" "$WRT_REPO" ./openwrt
 
         cd ./openwrt/
+        test "$(git rev-parse HEAD)" = "$WRT_COMMIT"
         echo "WRT_HASH=$(git log -1 --pretty=format:'%h')" >> $GITHUB_ENV
 
         # 移除国内镜像源，避免 GitHub 服务器拉取超时
@@ -104,7 +109,7 @@ jobs:
     - name: Restore Download Cache
       id: dl_cache
       if: env.ENABLE_DL_CACHE == 'true'
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@v6
       with:
         path: openwrt/dl
         key: dl-${{ env.WRT_VER }}-${{ env.WRT_TARGET }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -114,7 +119,7 @@ jobs:
     - name: Restore Compiler Cache
       id: compiler_cache
       if: env.ENABLE_CCACHE == 'true'
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@v6
       with:
         path: openwrt/.ccache
         key: ccache-${{ runner.arch }}-${{ env.WRT_VER }}-${{ env.WRT_TARGET }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -132,12 +137,6 @@ jobs:
         ccache --max-size="$CCACHE_SIZE"
         ccache --zero-stats
         echo "CCACHE_DIR=$CCACHE_DIR" >> "$GITHUB_ENV"
-
-    - name: Update Feeds
-      run: |
-        cd ./openwrt
-        ./scripts/feeds update -a
-        ./scripts/feeds install -a
 
     - name: Load custom configuration
       env:
@@ -196,6 +195,12 @@ jobs:
           echo "# CONFIG_CCACHE is not set" >> .config
         fi
         make defconfig -j$(nproc)
+        bash "$GITHUB_WORKSPACE/scripts/i18n.sh"
+        if [[ "$WRT_THEME" == maofan ]]; then
+          bash "$GITHUB_WORKSPACE/scripts/maofan.sh" verify
+        fi
+        grep -qx CONFIG_PACKAGE_luci-i18n-base-zh-cn=y .config
+        grep -qx CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y .config
         if [[ "$ENABLE_CCACHE" == true ]]; then
           grep -qx CONFIG_CCACHE=y .config
           grep -Fx "CONFIG_CCACHE_DIR=\"$CCACHE_DIR\"" .config
@@ -296,7 +301,7 @@ jobs:
     - name: Restore Go Cache
       id: go_cache
       if: env.GO_CACHE_READY == 'true'
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@v6
       with:
         path: openwrt/tmp/go-build
         key: go-${{ runner.arch }}-${{ env.WRT_VER }}-${{ env.WRT_TARGET }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -306,7 +311,7 @@ jobs:
     - name: Restore Toolchain Cache
       id: toolchain_cache
       if: env.ENABLE_TOOLCHAIN_CACHE == 'true'
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@v6
       with:
         path: |
           openwrt/staging_dir/host

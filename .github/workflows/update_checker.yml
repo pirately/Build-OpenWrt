@@ -1,73 +1,43 @@
-#
-# Copyright (c) 2019-2021 P3TERX <https://p3terx.com>
-#
-# This is free software, licensed under the MIT License.
-# See /LICENSE for more information.
-#
-# https://github.com/P3TERX/Actions-OpenWrt
-# File: .github/workflows/update-checker.yml
-# Description: Source code update checker
-#
-
 name: Update Checker
-
 on:
-  #手动编译
   workflow_dispatch:
-  #自动编译：每18小时
-  #2023-08-31 00:00:00
-  #2023-08-31 18:00:00
-  #2023-09-01 00:00:00
-  #2023-09-01 18:00:00
-  #2023-09-02 00:00:00
-  #schedule:
-  #  - cron: 0 */18 * * *
-  #自动编译：每天早上2点
   schedule:
-    - cron: 0 18 * * *
-
+    - cron: '0 18 * * *'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: update-checker-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   check:
     runs-on: ubuntu-latest
-
     steps:
-    - name: Checkout
-      uses: actions/checkout@main
-
-    - name: Load Settings.ini
-      run: |
-        source "${GITHUB_WORKSPACE}/settings/settings.ini"
-        echo "WRT_REPO=${WRT_REPO}" >> $GITHUB_ENV
-        echo "WRT_BRANCH=${WRT_BRANCH}" >> $GITHUB_ENV
-
-    - name: Get Commit Hash
-      id: getHash
-      run: |
-        HASH=$(git ls-remote --exit-code "$WRT_REPO" "refs/heads/$WRT_BRANCH" | awk '{print $1}')
-        [[ -n "$HASH" ]] || exit 1
-        echo "commitHash=$HASH" >> "$GITHUB_OUTPUT"
-
-    - name: Compare Commit Hash
-      id: cacheHash
-      uses: actions/cache@main
-      with:
-        path: .commitHash
-        key: HEAD-${{ steps.getHash.outputs.commitHash }}
-
-    - name: Save New Commit Hash
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      run: |
-        echo ${{ steps.getHash.outputs.commitHash }} | tee .commitHash
-
-    - name: Trigger build
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      uses: peter-evans/repository-dispatch@main
-      with:
-        token: ${{ secrets.REPO_TOKEN }}
-        event-type: Source Code Update
-
-    - name: Delete workflow runs
-      uses: Mattraks/delete-workflow-runs@main
-      with:
-        retain_days: 2
-        keep_minimum_runs: 1
+      - uses: actions/checkout@v6
+      - name: Resolve source
+        id: source
+        run: |
+          set -euo pipefail
+          source settings/settings.ini
+          source scripts/resolve-source.sh
+          resolve_source
+          echo "key=source-v2-$(printf '%s\n' "$WRT_REPO" "$WRT_BRANCH" "$WRT_COMMIT" "$WRT_PLUGIN" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v5
+        id: seen
+        with:
+          path: .commitHash
+          key: ${{ steps.source.outputs.key }}
+      - name: Trigger build
+        if: steps.seen.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run Build_OpenWrt.yml --ref "$GITHUB_REF_NAME"
+          # Dispatch success is recorded; failed builds can be retried manually.
+          printf '%s\n' '${{ steps.source.outputs.key }}' > .commitHash
+      - uses: actions/cache/save@v5
+        if: steps.seen.outputs.cache-hit != 'true'
+        with:
+          path: .commitHash
+          key: ${{ steps.source.outputs.key }}

@@ -2,29 +2,46 @@
 set -euo pipefail
 ROOT="$PWD"
 
-# ImmortalWrt 默认设置包
-if [[ "$WRT_REPO" != *"immortalwrt/immortalwrt"* ]]; then
-  git clone --depth=1 --filter=blob:none --sparse \
-    https://github.com/immortalwrt/immortalwrt.git "$ROOT/immortalwrt-defaults"
-  (cd "$ROOT/immortalwrt-defaults" && git sparse-checkout set package/emortal/default-settings && cp -a package/emortal/default-settings "$ROOT/package/")
-  rm -rf "$ROOT/immortalwrt-defaults"
-fi
-
 # 修改固件版本信息
 # 加入作者信息, %Y表示4位数年份如2023, %y表示2位数年份如23
+# INFO_FILE="package/base-files/files/etc/openwrt_release"
+# if [[ -f "$INFO_FILE" ]]; then
+#   sed -i "s/DISTRIB_REVISION='[^']*'/DISTRIB_REVISION='${WRT_TIME}'/" "$INFO_FILE"
+#   sed -i "s/DISTRIB_DESCRIPTION='[^']*'/DISTRIB_DESCRIPTION='ImmortalWrt by Jeffen (${WRT_BRANCH})'/" "$INFO_FILE"
+# fi
+# 自定义固件描述，保留官方版本及修订号
+WRT_AUTHOR="Jeffen"
+WRT_TIME="$(TZ=Asia/Shanghai date +'%Y.%m.%d')"
+
 INFO_FILE="package/base-files/files/etc/openwrt_release"
+
 if [[ -f "$INFO_FILE" ]]; then
-  sed -i "s/DISTRIB_REVISION='[^']*'/DISTRIB_REVISION='${WRT_TIME}'/" "$INFO_FILE"
-  sed -i "s/DISTRIB_DESCRIPTION='[^']*'/DISTRIB_DESCRIPTION='ImmortalWrt by Jeffen (${WRT_BRANCH})'/" "$INFO_FILE"
+    sed -i "/^DISTRIB_DESCRIPTION=/s/'$/ by ${WRT_AUTHOR} (${WRT_TIME})'/" "$INFO_FILE"
 fi
 
 cat >> .config <<'KCONFIG'
-CONFIG_PACKAGE_default-settings=y
-CONFIG_PACKAGE_default-settings-chn=y
 CONFIG_KERNEL_BUILD_USER="Jeffen"
-CONFIG_KERNEL_BUILD_DOMAIN="ImmortalWrt"
+CONFIG_KERNEL_BUILD_DOMAIN="OpenWrt"
 KCONFIG
 
+# 原生语言包，不移植 ImmortalWrt 默认设置到官方源码
+if [[ "$WRT_REPO" == */immortalwrt/immortalwrt ]]; then
+  printf 'CONFIG_PACKAGE_default-settings=y\nCONFIG_PACKAGE_default-settings-chn=y\n' >> .config
+fi
+cat >> .config <<'KCONFIG'
+CONFIG_LUCI_LANG_zh_Hans=y
+CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y
+KCONFIG
+mkdir -p files/etc/uci-defaults
+cat > files/etc/uci-defaults/98-luci-language <<'UCI'
+#!/bin/sh
+uci set luci.main.lang='zh_cn' || exit 1
+uci commit luci
+UCI
+if [[ "$WRT_THEME" != bootstrap ]]; then
+  printf "uci set luci.main.mediaurlbase='/luci-static/%s'\nuci commit luci\n" "$WRT_THEME" >> files/etc/uci-defaults/98-luci-language
+fi
 # 相关插件
 if [[ $WRT_PLUGIN == "passwall" ]] ; then
   # 增加luci界面
