@@ -108,20 +108,101 @@ echo "===== Checking AdGuard Home version ====="
 echo "===== Installing AdGuard Home binary ====="
 mkdir -p "$(dirname "$recipe")/files"
 install -m 0755 "$binary" "$(dirname "$recipe")/files/AdGuardHome"
-# Replace source/build metadata while retaining native service, conffiles and install paths.
-python3 - "$recipe" "${AGH_TAG#v}" <<'PY'
-import re,sys,pathlib
-p=pathlib.Path(sys.argv[1]); s=p.read_text()
-s,n=re.subn(r'^PKG_VERSION\s*:?=.*$', 'PKG_VERSION:='+sys.argv[2],s,flags=re.M); assert n==1
-s=re.sub(r'^PKG_(?:SOURCE[^\s:=]*|HASH|MIRROR_HASH|BUILD_DEPENDS)\s*:?=.*\n','',s,flags=re.M)
-s=re.sub(r'^include .*golang[^\n]*\n','',s,flags=re.M)
-s=re.sub(r'^\$\(eval \$\(call GoPackage,[^\n]*\n','',s,flags=re.M)
-s=re.sub(r'^define Build/(?:Prepare|Compile|Configure)\n.*?^endef\n','',s,flags=re.M|re.S)
-# Native install recipes generally use GO_PKG_BUILD_BIN_DIR/AdGuardHome.
-s,n=re.subn(r'\$\(GO_PKG_BUILD_BIN_DIR\)/AdGuardHome', '$(PKG_BUILD_DIR)/AdGuardHome',s); assert n>=1, 'Unsupported native AGH install recipe'
-block='define Build/Prepare\n\tmkdir -p $(PKG_BUILD_DIR)\n\tcp ./files/AdGuardHome $(PKG_BUILD_DIR)/AdGuardHome\nendef\n\ndefine Build/Compile\nendef\n\ndefine Build/Configure\nendef\n\n'
-pos=s.index('$(eval $(call BuildPackage,'); s=s[:pos]+block+s[pos:]; p.write_text(s)
-PY
+
+echo "===== Generating AdGuard Home Makefile ====="
+
+cat > "$recipe" <<'MAKEFILE'
+# SPDX-License-Identifier: GPL-2.0-only
+
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=adguardhome
+PKG_VERSION:=__AGH_VERSION__
+PKG_RELEASE:=1
+
+PKG_BUILD_DIR:=$(BUILD_DIR)/AdGuardHome-$(PKG_VERSION)
+
+PKG_LICENSE:=GPL-3.0-only
+PKG_CPE_ID:=cpe:/a:adguard:adguardhome
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/adguardhome
+  SECTION:=net
+  CATEGORY:=Network
+  TITLE:=Network-wide ads and trackers blocking DNS server
+  URL:=https://github.com/AdguardTeam/AdGuardHome
+  DEPENDS:=@TARGET_x86_64 +ca-bundle
+  USERID:=adguardhome=853:adguardhome=853
+endef
+
+define Package/adguardhome/description
+  Free and open source, powerful network-wide ads and trackers blocking DNS server.
+endef
+
+define Package/adguardhome/conffiles
+/etc/adguardhome/adguardhome.yaml
+/etc/config/adguardhome
+endef
+
+define Build/Prepare
+	$(INSTALL_DIR) $(PKG_BUILD_DIR)
+	$(INSTALL_BIN) ./files/AdGuardHome $(PKG_BUILD_DIR)/AdGuardHome
+endef
+
+define Build/Configure
+endef
+
+define Build/Compile
+endef
+
+define Package/adguardhome/install
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/AdGuardHome $(1)/usr/bin/AdGuardHome
+
+	$(INSTALL_DIR) $(1)/etc/capabilities
+	$(INSTALL_CONF) ./files/adguardhome.json $(1)/etc/capabilities/adguardhome.json
+
+	$(INSTALL_DIR) $(1)/etc/config
+	$(INSTALL_CONF) ./files/adguardhome.conf $(1)/etc/config/adguardhome
+
+	$(INSTALL_DIR) $(1)/etc/init.d
+	$(INSTALL_BIN) ./files/adguardhome.init $(1)/etc/init.d/adguardhome
+
+	$(INSTALL_DIR) $(1)/etc/sysctl.d
+	$(INSTALL_CONF) ./files/adguardhome.sysctl $(1)/etc/sysctl.d/50-adguardhome.conf
+
+	$(INSTALL_DIR) $(1)/etc/uci-defaults
+	$(INSTALL_BIN) ./files/adguardhome.defaults $(1)/etc/uci-defaults/adguardhome
+endef
+
+$(eval $(call BuildPackage,adguardhome))
+MAKEFILE
+
+sed -i "s/__AGH_VERSION__/${AGH_TAG#v}/g" "$recipe"
+
+echo "===== Checking package files ====="
+
+for file in \
+    AdGuardHome \
+    adguardhome.json \
+    adguardhome.conf \
+    adguardhome.init \
+    adguardhome.sysctl \
+    adguardhome.defaults
+do
+    if [[ ! -s "$(dirname "$recipe")/files/$file" ]]; then
+        echo "::error::Missing AGH package file: $file"
+        exit 1
+    fi
+done
+
+echo "===== Checking AdGuard Home service ====="
+grep -nE 'AdGuardHome|/usr/bin|/usr/sbin' \
+    "$(dirname "$recipe")/files/adguardhome.init"
+
+echo "===== Generated AdGuard Home Makefile ====="
+cat "$recipe"
 echo "===== AdGuard Home ready ====="
 echo "Version: $AGH_TAG"
 echo "Package: $recipe"
