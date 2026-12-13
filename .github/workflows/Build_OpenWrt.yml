@@ -151,11 +151,11 @@ jobs:
     - name: Custom Settings
       run: |
         cd ./openwrt/package/
-        "$GITHUB_WORKSPACE/scripts/packages.sh"
+        bash "$GITHUB_WORKSPACE/scripts/packages.sh"
 
         cd ../
         cat "$GITHUB_WORKSPACE/config/${WRT_TARGET}.config" "$GITHUB_WORKSPACE/config/general.config" >> .config
-        "$GITHUB_WORKSPACE/scripts/settings.sh"
+        bash "$GITHUB_WORKSPACE/scripts/settings.sh"
 
         # 移除已有的 ccache 配置，避免重复定义
         sed -i -E '/^(CONFIG_CCACHE=|# CONFIG_CCACHE is not set|CONFIG_CCACHE_DIR=|# CONFIG_CCACHE_DIR is not set)/d' .config
